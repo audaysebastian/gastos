@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gestor de Gastos</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Georgia', serif; background: #0f0e17; color: #fffffe; min-height: 100vh; padding-bottom: 60px; }
+::placeholder { color: #555; }
+input, select, button { outline: none; font-family: inherit; }
+::-webkit-scrollbar { width: 4px; } ::-webkit-scrollbar-track { background: #1a1928; } ::-webkit-scrollbar-thumb { background: #444; border-radius: 2px; }
+.btn { cursor: pointer; border: none; transition: all .15s; }
+.btn:hover { filter: brightness(1.12); transform: translateY(-1px); }
+.btn:active { transform: translateY(0); }
+.btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+.gasto-row:hover { background: #1e1d2e !important; }
+.cat-chip { cursor: pointer; transition: all .15s; }
+.cat-chip:hover { filter: brightness(1.2); transform: scale(1.04); }
+.mes-btn { cursor: pointer; background: none; border: none; color: #a7a9be; font-size: 22px; transition: color .15s; }
+.mes-btn:hover { color: #fffffe; }
+label { font-size: 11px; color: #a7a9be; letter-spacing: 1px; text-transform: uppercase; }
+@keyframes slideIn { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:translateY(0); } }
+@keyframes fadeRow { from { opacity:0; transform:translateX(-10px); } to { opacity:1; transform:translateX(0); } }
+.slide-in { animation: slideIn .25s ease; }
+.fade-row { animation: fadeRow .2s ease; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.col-full { grid-column: 1 / -1; }
+.inp { background: #0f0e17; border: 1px solid #333; border-radius: 10px; padding: 13px 16px; color: #fffffe; font-size: 15px; width: 100%; }
+.card { background: #1a1928; border-radius: 16px; padding: 24px; margin-top: 20px; border: 1px solid #2a2940; }
+.section-title { font-size: 12px; letter-spacing: 3px; color: #ff8906; text-transform: uppercase; margin-bottom: 18px; }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="login-screen" style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0f0e17;">
+  <div style="background:#1a1928;border:1px solid #2a2940;border-radius:20px;padding:40px 32px;width:100%;max-width:360px;text-align:center;">
+    <div style="font-size:13px;letter-spacing:4px;color:#ff8906;text-transform:uppercase;margin-bottom:8px;">Gestor de gastos</div>
+    <div style="font-size:28px;font-weight:700;color:#fffffe;margin-bottom:32px;">💰</div>
+    <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:16px;">
+      <input id="login-user" class="inp" placeholder="Usuario" style="text-align:center;" onkeydown="if(event.key==='Enter')login()">
+      <input id="login-pass" class="inp" type="password" placeholder="Contraseña" style="text-align:center;" onkeydown="if(event.key==='Enter')login()">
+    </div>
+    <div id="login-error" style="color:#ff6b6b;font-size:13px;margin-bottom:12px;display:none;">Usuario o contraseña incorrectos</div>
+    <button class="btn" onclick="login()" style="width:100%;background:#ff8906;color:#0f0e17;border-radius:10px;padding:13px;font-size:15px;font-weight:700;">Ingresar</button>
+  </div>
+</div>
+
+<div id="app" style="display:none;">
+
+<div id="toast" style="display:none;position:fixed;top:20px;right:20px;z-index:9999;padding:12px 22px;border-radius:10px;font-size:14px;font-weight:600;box-shadow:0 4px 20px rgba(0,0,0,.4);"></div>
+
+<!-- HEADER -->
+<div id="header" style="background:linear-gradient(135deg,#1a1928 0%,#16213e 100%);border-bottom:1px solid #2a2940;padding:32px 24px 28px;text-align:center;">
+  <div style="font-size:13px;letter-spacing:4px;color:#ff8906;text-transform:uppercase;margin-bottom:8px;">Gestor de gastos</div>
+  <div style="display:flex;align-items:center;justify-content:center;gap:16px;">
+    <button class="mes-btn" onclick="cambiarMes(-1)">‹</button>
+    <h1 id="titulo-mes" style="margin:0;font-size:34px;font-weight:700;color:#fffffe;letter-spacing:1px;"></h1>
+    <button class="mes-btn" onclick="cambiarMes(1)">›</button>
+  </div>
+  <div id="total-mes" style="margin-top:16px;font-size:40px;font-weight:700;color:#ff8906;letter-spacing:-1px;"></div>
+  <div id="count-mes" style="font-size:12px;color:#a7a9be;margin-top:4px;"></div>
+  <div id="total-cuotas-mes" style="font-size:12px;color:#7c6af7;margin-top:4px;display:none;"></div>
+  <div id="sync-status" style="font-size:11px;color:#2a4a2a;margin-top:6px;">🟢 Conectado a Google Sheets</div>
+</div>
+
+<div style="max-width:740px;margin:0 auto;padding:0 16px;">
+
+  <!-- TABS -->
+  <div style="display:flex;gap:8px;margin-top:24px;">
+    <button id="tab-gasto-btn" class="btn" onclick="setTab('gasto')" style="flex:1;padding:11px;border-radius:10px;font-size:14px;font-weight:700;background:#ff8906;color:#0f0e17;border:none;">➕ Gasto puntual</button>
+    <button id="tab-cuota-btn" class="btn" onclick="setTab('cuota')" style="flex:1;padding:11px;border-radius:10px;font-size:14px;font-weight:700;background:#1a1928;color:#a7a9be;border:1px solid #2a2940;">🔄 Cuotas <span id="cuotas-badge" style="display:none;background:#ff8906;color:#0f0e17;border-radius:99px;font-size:11px;font-weight:900;padding:1px 7px;margin-left:6px;"></span></button>
+  </div>
+
+  <!-- FORM GASTO -->
+  <div id="form-gasto" class="card" style="margin-top:12px;">
+    <div id="form-gasto-title" class="section-title">➕ Nuevo gasto</div>
+    <div class="grid-2">
+      <input id="f-desc" class="inp col-full" placeholder="Descripción" oninput="render()">
+      <input id="f-monto" class="inp" type="number" placeholder="Monto $">
+      <input id="f-fecha" class="inp" type="date">
+      <select id="f-cat" class="inp col-full" onchange="render()"></select>
+      <input id="f-otros-txt" class="inp col-full hidden" placeholder="¿Qué es este gasto?">
+    </div>
+    <div id="toggle-mes-sig" style="display:none;align-items:center;gap:12px;background:#0f0e17;border:1px solid #333;border-radius:10px;padding:12px 16px;margin-top:12px;cursor:pointer;user-select:none;transition:all .15s;" onclick="toggleMesSig()">
+      <div id="toggle-track" style="width:36px;height:20px;border-radius:99px;background:#333;position:relative;flex-shrink:0;transition:background .2s;">
+        <div id="toggle-thumb" style="position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:99px;background:#fff;transition:left .2s;"></div>
+      </div>
+      <div>
+        <div id="toggle-label" style="font-size:13px;color:#a7a9be;font-weight:600;">Paga el mes siguiente</div>
+        <div id="toggle-sub" style="font-size:11px;color:#555;margin-top:2px;display:none;"></div>
+      </div>
+    </div>
+    <div style="margin-top:14px;">
+      <label style="display:block;margin-bottom:10px;">Medio de pago</label>
+      <div id="pago-selector-gasto" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"></div>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:14px;">
+      <button id="btn-submit-gasto" class="btn" onclick="submitGasto()" style="flex:1;background:#ff8906;color:#0f0e17;border-radius:10px;padding:13px;font-size:15px;font-weight:700;">Agregar gasto</button>
+      <button id="btn-cancel-gasto" class="btn hidden" onclick="cancelarGasto()" style="background:#2a2940;color:#a7a9be;border-radius:10px;padding:13px 20px;font-size:14px;">Cancelar</button>
+    </div>
+  </div>
+
+  <!-- FORM CUOTAS -->
+  <div id="form-cuota" class="card hidden" style="margin-top:12px;border-color:#7c6af733;">
+    <div id="form-cuota-title" style="font-size:12px;letter-spacing:3px;color:#7c6af7;text-transform:uppercase;margin-bottom:18px;">🔄 Cargar cuotas pendientes</div>
+    <div class="grid-2">
+      <input id="c-desc" class="inp col-full" placeholder="Descripción (ej: Smart TV Samsung)">
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <label>Monto por cuota $</label>
+        <input id="c-monto" class="inp" type="number" placeholder="Ej: 15000" oninput="renderPreviewCuota()">
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <label>Cuotas ya pagadas</label>
+        <input id="c-pagadas" class="inp" type="number" placeholder="Ej: 5" oninput="renderPreviewCuota()">
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <label>Total de cuotas</label>
+        <input id="c-total" class="inp" type="number" placeholder="Ej: 12" oninput="renderPreviewCuota()">
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <label>Mes que carga la próxima</label>
+        <select id="c-mes-inicio" class="inp"></select>
+      </div>
+      <select id="c-cat" class="inp col-full"></select>
+    </div>
+    <div id="preview-cuota" style="display:none;background:#0f0e17;border-radius:10px;padding:12px 16px;margin-top:12px;font-size:13px;color:#a89af7;border:1px solid #7c6af733;"></div>
+    <div style="margin-top:14px;">
+      <label style="display:block;margin-bottom:10px;">Tarjeta</label>
+      <div id="pago-selector-cuota" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"></div>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:14px;">
+      <button id="btn-submit-cuota" class="btn" onclick="submitCuota()" style="flex:1;background:#7c6af7;color:#fff;border-radius:10px;padding:13px;font-size:15px;font-weight:700;">Cargar cuotas</button>
+      <button id="btn-cancel-cuota" class="btn hidden" onclick="cancelarCuota()" style="background:#2a2940;color:#a7a9be;border-radius:10px;padding:13px 20px;font-size:14px;">Cancelar</button>
+    </div>
+    <div id="lista-planes" style="margin-top:20px;display:none;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <label id="planes-label"></label>
+        <button class="btn" onclick="toggleVerCuotas()" style="background:none;color:#7c6af7;font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid #7c6af744;" id="btn-ver-cuotas">Ver todos</button>
+      </div>
+      <div id="planes-items" style="display:none;"></div>
+    </div>
+  </div>
+
+  <!-- POR CATEGORIA -->
+  <div id="seccion-categorias" class="card hidden">
+    <div class="section-title">Por categoría</div>
+    <div id="barras-categorias"></div>
+  </div>
+
+  <!-- POR MEDIO DE PAGO -->
+  <div id="seccion-tarjetas" class="card hidden">
+    <div class="section-title">Por medio de pago</div>
+    <div id="grid-tarjetas" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;"></div>
+  </div>
+
+  <!-- FILTROS -->
+  <div id="seccion-filtros" style="margin-top:20px;display:none;flex-wrap:wrap;gap:8px;"></div>
+
+  <!-- LISTA -->
+  <div id="lista-gastos" style="margin-top:16px;"></div>
+
+</div>
+
+<script>
+const CATEGORIAS = [
+  { id:"vivienda", label:"Vivienda", emoji:"🏠", color:"#FF6B6B" },
+  { id:"comida", label:"Comida", emoji:"🍔", color:"#FFD93D" },
+  { id:"transporte", label:"Transporte/Nafta", emoji:"🚗", color:"#6BCB77" },
+  { id:"salud", label:"Salud", emoji:"💊", color:"#4FC3F7" },
+  { id:"ocio", label:"Ocio", emoji:"🎮", color:"#CE93D8" },
+  { id:"ropa", label:"Ropa", emoji:"👕", color:"#FFAB40" },
+  { id:"educacion", label:"Educación", emoji:"📚", color:"#80CBC4" },
+  { id:"suscripciones", label:"Suscripciones", emoji:"📱", color:"#F48FB1" },
+  { id:"quincho", label:"Construcción Quincho", emoji:"🏗️", color:"#A5D6A7" },
+  { id:"golf", label:"Golf", emoji:"⛳", color:"#66BB6A" },
+  { id:"monte_febrero", label:"Gastos Monte Febrero", emoji:"🏕️", color:"#FFA726" },
+  { id:"otros", label:"Otros", emoji:"💡", color:"#B0BEC5" },
+];
+
+const MEDIOS_PAGO = [
+  { id:"visa_nacion", label:"Visa Nación", short:"Visa Nación", color:"#1A1F71", accent:"#F7B600", esTarjeta:true },
+  { id:"mastercard_nacion", label:"Mastercard Nación", short:"MC Nación", color:"#EB001B", accent:"#F79E1B", esTarjeta:true },
+  { id:"visa_icbc", label:"Visa ICBC", short:"Visa ICBC", color:"#C41E3A", accent:"#E8D5A3", esTarjeta:true },
+  { id:"mastercard_icbc", label:"Mastercard ICBC", short:"MC ICBC", color:"#7B1FA2", accent:"#F79E1B", esTarjeta:true },
+  { id:"transferencia_efectivo", label:"Transf. / Efectivo", short:"Transf./Efec.", color:"#1a3328", accent:"#4ade80", esTarjeta:false },
+];
+
+const MESES = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbytpoe8wUwYBmxRTAMQh_aztvOx9SF9OqY6WKXaXIm59o_5Jr_FUiWcAxFMSRwgGXpUeA/exec";
+
+const fmt = n => new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS",maximumFractionDigits:0}).format(n);
+
+// ── STATE ──────────────────────────────────────────────────
+let state = {
+  mes: new Date().getMonth(),
+  tab: "gasto",
+  gastos: [],
+  cuotas: [],
+  filtro: "todos",
+  editId: null,
+  editCuotaId: null,
+  medioPagoGasto: "visa_nacion",
+  medioPagoCuota: "visa_nacion",
+  pagarMesSiguiente: false,
+  syncing: false,
+  verCuotas: false,
+  nextId: 1,
+  nextCuotaId: 1,
+};
+
+// ── UTILS ──────────────────────────────────────────────────
+function sumarUnMes(f) {
+  const d = new Date(f + "T12:00:00"); d.setMonth(d.getMonth()+1); return d.toISOString().split("T")[0];
+}
+function getCat(id) { return CATEGORIAS.find(c=>c.id===id) || CATEGORIAS[CATEGORIAS.length-1]; }
+function getMedio(id) { return MEDIOS_PAGO.find(m=>m.id===id); }
+
+function expandirCuotas(planes) {
+  const rows = [];
+  planes.forEach(p => {
+    for (let i = 0; i < p.cuotasRestantes; i++) {
+      const mesAbs = p.mesInicio + i;
+      const yr = Math.floor(mesAbs/12), m = mesAbs%12;
+      rows.push({ id:`cuota-${p.id}-${i}`, descripcion:p.descripcion, monto:p.montoCuota, categoria:p.categoria,
+        categoriaOtrosTexto:"", medio_pago:p.medio_pago, esCuota:true,
+        fecha:`${2025+yr}-${String(m+1).padStart(2,"0")}-01`,
+        cuotaActual:p.cuotasPagadas+1+i, cuotaTotal:p.cuotasTotal, planId:p.id });
+    }
+  });
+  return rows;
+}
+
+function gastosMesActual() {
+  const cuotasExp = expandirCuotas(state.cuotas);
+  const gastosEf = state.gastos.map(g=>({...g, fechaEf: g.pagarMesSiguiente ? sumarUnMes(g.fecha) : g.fecha}));
+  const todos = [...gastosEf, ...cuotasExp];
+  return todos.filter(g => new Date((g.esCuota?g.fecha:g.fechaEf)+"T12:00:00").getMonth() === state.mes);
+}
+
+// ── SYNC ───────────────────────────────────────────────────
+async function syncSheet(payload) {
+  try {
+    await fetch(APPS_SCRIPT_URL, { method:"POST", mode:"no-cors", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload) });
+  } catch(e) { console.error("Sync error:",e); }
+}
+
+// ── TOAST ──────────────────────────────────────────────────
+let toastTimer;
+function showToast(msg, type="ok") {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.style.background = type==="err" ? "#c0392b" : "#27ae60";
+  t.style.color = "#fff";
+  t.style.display = "block";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>{ t.style.display="none"; }, 2800);
+}
+
+// ── INIT ───────────────────────────────────────────────────
+function init() {
+  // Fecha de hoy
+  document.getElementById("f-fecha").value = new Date().toISOString().split("T")[0];
+
+  // Select categorías
+  ["f-cat","c-cat"].forEach(id => {
+    const sel = document.getElementById(id);
+    CATEGORIAS.forEach(c => { const o = document.createElement("option"); o.value=c.id; o.textContent=`${c.emoji} ${c.label}`; sel.appendChild(o); });
+  });
+
+  // Select meses cuotas
+  const selMes = document.getElementById("c-mes-inicio");
+  MESES.forEach((m,i) => { const o = document.createElement("option"); o.value=i; o.textContent=m; selMes.appendChild(o); });
+  selMes.value = new Date().getMonth();
+
+  // Selectores de pago
+  renderPagoSelector("pago-selector-gasto", "gasto");
+  renderPagoSelector("pago-selector-cuota", "cuota");
+
+  render();
+}
+
+// ── PAGO SELECTOR ──────────────────────────────────────────
+function renderPagoSelector(containerId, tipo) {
+  const container = document.getElementById(containerId);
+  const medioPago = tipo==="gasto" ? state.medioPagoGasto : state.medioPagoCuota;
+  container.innerHTML = "";
+  MEDIOS_PAGO.forEach(t => {
+    const sel = medioPago === t.id;
+    const btn = document.createElement("button");
+    btn.className = "btn";
+    btn.style.cssText = `background:${sel?t.color:"#0f0e17"};border:2px solid ${sel?t.accent:"#333"};border-radius:10px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:4px;${t.id==="transferencia_efectivo"?"grid-column:1/-1;":""}`;
+    btn.innerHTML = `<div style="font-size:18px">${t.esTarjeta?"💳":"💸"}</div><div style="font-size:11px;font-weight:700;color:${sel?t.accent:"#a7a9be"};text-align:center;line-height:1.3">${t.label}</div>${t.esTarjeta?`<div style="font-size:9px;color:${sel?"rgba(255,255,255,0.5)":"#555"}">paga mes siguiente</div>`:""}`;
+    btn.onclick = () => { if(tipo==="gasto") state.medioPagoGasto=t.id; else state.medioPagoCuota=t.id; render(); };
+    container.appendChild(btn);
+  });
+}
+
+// ── TAB ───────────────────────────────────────────────────
+function setTab(tab) {
+  state.tab = tab;
+  render();
+}
+
+// ── TOGGLE MES SIG ─────────────────────────────────────────
+function toggleMesSig() {
+  state.pagarMesSiguiente = !state.pagarMesSiguiente;
+  render();
+}
+
+// ── TOGGLE VER CUOTAS ──────────────────────────────────────
+function toggleVerCuotas() {
+  state.verCuotas = !state.verCuotas;
+  render();
+}
+
+// ── CAMBIAR MES ────────────────────────────────────────────
+function cambiarMes(d) { state.mes = (state.mes+d+12)%12; render(); }
+
+// ── RENDER PRINCIPAL ───────────────────────────────────────
+function render() {
+  const gm = gastosMesActual();
+  const totalMes = gm.reduce((s,g)=>s+g.monto,0);
+  const totalCuotas = gm.filter(g=>g.esCuota).reduce((s,g)=>s+g.monto,0);
+
+  // Header
+  document.getElementById("titulo-mes").textContent = MESES[state.mes];
+  document.getElementById("total-mes").textContent = fmt(totalMes);
+  document.getElementById("count-mes").textContent = `${gm.length} gastos este mes`;
+  const tcEl = document.getElementById("total-cuotas-mes");
+  if (totalCuotas > 0) { tcEl.style.display="block"; tcEl.textContent=`🔄 ${fmt(totalCuotas)} comprometido en cuotas`; } else tcEl.style.display="none";
+  document.getElementById("sync-status").textContent = state.syncing ? "⏳ Sincronizando con Google Sheets..." : "🟢 Conectado a Google Sheets";
+  document.getElementById("sync-status").style.color = state.syncing ? "#ff8906" : "#2a4a2a";
+
+  // Tabs
+  const tg = state.tab==="gasto";
+  document.getElementById("tab-gasto-btn").style.cssText = `flex:1;padding:11px;border-radius:10px;font-size:14px;font-weight:700;background:${tg?"#ff8906":"#1a1928"};color:${tg?"#0f0e17":"#a7a9be"};border:${tg?"none":"1px solid #2a2940"};`;
+  document.getElementById("tab-cuota-btn").style.cssText = `flex:1;padding:11px;border-radius:10px;font-size:14px;font-weight:700;background:${!tg?"#7c6af7":"#1a1928"};color:${!tg?"#fff":"#a7a9be"};border:${!tg?"none":"1px solid #2a2940"};`;
+  document.getElementById("form-gasto").style.display = tg ? "block" : "none";
+  document.getElementById("form-cuota").style.display = !tg ? "block" : "none";
+  const badge = document.getElementById("cuotas-badge");
+  if (state.cuotas.length > 0) { badge.style.display="inline"; badge.textContent=state.cuotas.length; } else badge.style.display="none";
+
+  // Form gasto
+  document.getElementById("form-gasto-title").textContent = state.editId!==null ? "✏️ Editando gasto" : "➕ Nuevo gasto";
+  document.getElementById("btn-submit-gasto").textContent = state.editId!==null ? "Guardar cambios" : "Agregar gasto";
+  document.getElementById("btn-submit-gasto").disabled = state.syncing;
+  document.getElementById("btn-submit-gasto").style.background = state.syncing ? "#555" : "#ff8906";
+  document.getElementById("btn-cancel-gasto").classList.toggle("hidden", state.editId===null);
+
+  // Otros texto
+  const catVal = document.getElementById("f-cat").value;
+  document.getElementById("f-otros-txt").classList.toggle("hidden", catVal!=="otros");
+
+  // Toggle mes siguiente
+  const medio = getMedio(state.medioPagoGasto);
+  const toggleEl = document.getElementById("toggle-mes-sig");
+  if (medio && medio.esTarjeta) {
+    toggleEl.style.display = "flex";
+    toggleEl.style.background = state.pagarMesSiguiente ? "#1a1f35" : "#0f0e17";
+    toggleEl.style.borderColor = state.pagarMesSiguiente ? "#3a5090" : "#333";
+    document.getElementById("toggle-track").style.background = state.pagarMesSiguiente ? "#4a70f0" : "#333";
+    document.getElementById("toggle-thumb").style.left = state.pagarMesSiguiente ? "18px" : "2px";
+    document.getElementById("toggle-label").style.color = state.pagarMesSiguiente ? "#7c9af7" : "#a7a9be";
+    const subEl = document.getElementById("toggle-sub");
+    if (state.pagarMesSiguiente) {
+      const fechaVal = document.getElementById("f-fecha").value;
+      if (fechaVal) { subEl.style.display="block"; subEl.innerHTML=`Aparecerá en <strong style="color:#7c9af7">${MESES[(new Date(fechaVal+"T12:00:00").getMonth()+1)%12]}</strong>`; }
+    } else subEl.style.display="none";
+  } else {
+    toggleEl.style.display = "none";
+    state.pagarMesSiguiente = false;
+  }
+
+  // Selectores de pago
+  renderPagoSelector("pago-selector-gasto", "gasto");
+  renderPagoSelector("pago-selector-cuota", "cuota");
+
+  // Form cuota
+  document.getElementById("form-cuota-title").textContent = state.editCuotaId!==null ? "✏️ Editando plan de cuotas" : "🔄 Cargar cuotas pendientes";
+  document.getElementById("btn-submit-cuota").textContent = state.editCuotaId!==null ? "Guardar cambios" : "Cargar cuotas";
+  document.getElementById("btn-submit-cuota").disabled = state.syncing;
+  document.getElementById("btn-cancel-cuota").classList.toggle("hidden", state.editCuotaId===null);
+
+  // Lista planes
+  const listaPlanes = document.getElementById("lista-planes");
+  if (state.cuotas.length > 0 && !tg) {
+    listaPlanes.style.display = "block";
+    document.getElementById("planes-label").textContent = `Planes activos (${state.cuotas.length})`;
+    document.getElementById("btn-ver-cuotas").textContent = state.verCuotas ? "Ocultar" : "Ver todos";
+    const itemsEl = document.getElementById("planes-items");
+    itemsEl.style.display = state.verCuotas ? "block" : "none";
+    if (state.verCuotas) {
+      itemsEl.innerHTML = state.cuotas.map(p => {
+        const c = getCat(p.categoria); const t = getMedio(p.medio_pago);
+        return `<div style="background:#0f0e17;border-radius:10px;padding:12px 14px;margin-bottom:8px;display:flex;align-items:center;gap:12px;border:1px solid #2a2940;">
+          <div style="font-size:20px">${c.emoji}</div>
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:14px;font-weight:600">${p.descripcion}</div>
+            <div style="font-size:12px;color:#a7a9be;margin-top:2px">${fmt(p.montoCuota)}/mes · ${p.cuotasRestantes} cuotas restantes · desde ${MESES[p.mesInicio%12]}</div>
+          </div>
+          ${t?`<span style="background:${t.color};color:${t.accent};font-size:10px;font-weight:700;padding:2px 7px;border-radius:99px;flex-shrink:0">${t.short}</span>`:""}
+          <div style="display:flex;gap:6px;flex-shrink:0">
+            <button class="btn" onclick="editarCuota(${p.id})" style="background:#2a2940;color:#a7a9be;border-radius:8px;padding:6px 10px;font-size:13px">✏️</button>
+            <button class="btn" onclick="eliminarCuota(${p.id})" style="background:#2a1928;color:#ff6b6b;border-radius:8px;padding:6px 10px;font-size:13px">🗑️</button>
+          </div>
+        </div>`;
+      }).join("");
+    }
+  } else listaPlanes.style.display = "none";
+
+  // Por categoría
+  const mapCat = {};
+  gm.forEach(g => { mapCat[g.categoria] = (mapCat[g.categoria]||0)+g.monto; });
+  const catData = CATEGORIAS.map(c=>({...c,total:mapCat[c.id]||0})).filter(c=>c.total>0).sort((a,b)=>b.total-a.total);
+  const secCat = document.getElementById("seccion-categorias");
+  if (catData.length > 0) {
+    secCat.style.display="block";
+    const maxCat = catData[0].total;
+    document.getElementById("barras-categorias").innerHTML = catData.map(c=>`
+      <div style="margin-bottom:14px">
+        <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:14px">
+          <span>${c.emoji} ${c.label}</span><span style="color:${c.color};font-weight:700">${fmt(c.total)}</span>
+        </div>
+        <div style="background:#0f0e17;border-radius:99px;height:7px;overflow:hidden">
+          <div style="width:${(c.total/maxCat)*100}%;background:${c.color};height:100%;border-radius:99px;transition:width .4s ease"></div>
+        </div>
+      </div>`).join("");
+  } else secCat.style.display="none";
+
+  // Por tarjeta
+  const mapMedio = {};
+  gm.forEach(g => { const id=g.medio_pago||"visa_nacion"; mapMedio[id]=(mapMedio[id]||0)+g.monto; });
+  const medioData = MEDIOS_PAGO.map(t=>({...t,total:mapMedio[t.id]||0})).filter(t=>t.total>0);
+  const secTarj = document.getElementById("seccion-tarjetas");
+  if (medioData.length > 0) {
+    secTarj.style.display="block";
+    document.getElementById("grid-tarjetas").innerHTML = medioData.map(t=>`
+      <div style="background:${t.color}55;border:1px solid ${t.color}88;border-radius:12px;padding:14px 16px">
+        <div style="font-size:20px;margin-bottom:6px">${t.esTarjeta?"💳":"💸"}</div>
+        <div style="font-size:11px;font-weight:700;color:${t.accent};margin-bottom:4px;line-height:1.3">${t.label}</div>
+        <div style="font-size:18px;font-weight:700;color:#fffffe">${fmt(t.total)}</div>
+        <div style="font-size:11px;color:#a7a9be;margin-top:2px">${Math.round((t.total/totalMes)*100)}% del total</div>
+      </div>`).join("");
+  } else secTarj.style.display="none";
+
+  // Filtros
+  const filtrosEl = document.getElementById("seccion-filtros");
+  if (gm.length > 0) {
+    filtrosEl.style.display="flex";
+    const catsEnUso = CATEGORIAS.filter(c=>gm.some(g=>g.categoria===c.id));
+    filtrosEl.innerHTML = `<button class="btn cat-chip" onclick="setFiltro('todos')" style="background:${state.filtro==="todos"?"#ff8906":"#1a1928"};color:${state.filtro==="todos"?"#0f0e17":"#a7a9be"};border:${state.filtro==="todos"?"none":"1px solid #2a2940"};border-radius:99px;padding:7px 16px;font-size:13px">Todos</button>`
+      + catsEnUso.map(c=>`<button class="btn cat-chip" onclick="setFiltro('${c.id}')" style="background:${state.filtro===c.id?c.color:"#1a1928"};color:${state.filtro===c.id?"#0f0e17":"#a7a9be"};border:${state.filtro===c.id?"none":"1px solid #2a2940"};border-radius:99px;padding:7px 14px;font-size:13px">${c.emoji} ${c.label}</button>`).join("");
+  } else filtrosEl.style.display="none";
+
+  // Lista gastos
+  const gastosEf = state.gastos.map(g=>({...g, fechaEf: g.pagarMesSiguiente ? sumarUnMes(g.fecha) : g.fecha}));
+  const cuotasExp = expandirCuotas(state.cuotas);
+  const todos = [...gastosEf,...cuotasExp];
+  let filtrados = todos.filter(g=>new Date((g.esCuota?g.fecha:g.fechaEf)+"T12:00:00").getMonth()===state.mes);
+  if (state.filtro!=="todos") filtrados = filtrados.filter(g=>g.categoria===state.filtro);
+  filtrados.sort((a,b)=>(b.esCuota?b.fecha:b.fechaEf).localeCompare(a.esCuota?a.fecha:a.fechaEf));
+
+  const listaEl = document.getElementById("lista-gastos");
+  if (filtrados.length === 0) {
+    listaEl.innerHTML = `<div style="text-align:center;padding:60px 0;color:#3a3a5c"><div style="font-size:48px;margin-bottom:12px">🧾</div><div style="font-size:16px">No hay gastos${state.filtro!=="todos"?" en esta categoría":" este mes"}</div></div>`;
+  } else {
+    listaEl.innerHTML = filtrados.map((g,i) => {
+      const c = getCat(g.categoria);
+      const medio = getMedio(g.medio_pago);
+      const labelCat = g.categoria==="otros" && g.categoriaOtrosTexto ? g.categoriaOtrosTexto : c.label;
+      const fechaDisplay = new Date((g.esCuota?g.fecha:g.fechaEf)+"T12:00:00").toLocaleDateString("es-AR",{day:"numeric",month:"short"});
+      return `<div class="fade-row gasto-row" style="display:flex;align-items:center;gap:14px;background:${g.esCuota?"#16152a":(state.editId===g.id?"#1e1d35":"#1a1928")};border-radius:12px;padding:14px 18px;margin-bottom:8px;border:${g.esCuota?"1px solid #7c6af733":(state.editId===g.id?`1px solid ${c.color}`:"1px solid #2a2940")};animation-delay:${i*0.03}s">
+        <div style="width:42px;height:42px;border-radius:10px;background:${c.color}22;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0">${c.emoji}</div>
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${g.descripcion}</div>
+          <div style="font-size:12px;color:#a7a9be;margin-top:3px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <span>${labelCat} · ${fechaDisplay}</span>
+            ${g.esCuota?`<span style="background:#7c6af722;color:#a89af7;font-size:10px;font-weight:700;padding:2px 8px;border-radius:99px;border:1px solid #7c6af755">cuota ${g.cuotaActual}/${g.cuotaTotal}</span>`:""}
+            ${medio?`<span style="background:${medio.color};color:${medio.accent};font-size:10px;font-weight:700;padding:2px 7px;border-radius:99px">${medio.short}</span>`:""}
+          </div>
+        </div>
+        <div style="font-weight:700;font-size:17px;color:${g.esCuota?"#a89af7":c.color};flex-shrink:0">${fmt(g.monto)}</div>
+        <div style="display:flex;gap:6px;flex-shrink:0">
+          ${g.esCuota
+            ? `<button class="btn" onclick="editarCuota(${g.planId})" style="background:#2a2940;color:#a7a9be;border-radius:8px;padding:6px 10px;font-size:14px">✏️</button>`
+            : `<button class="btn" onclick="editarGasto('${g.id}')" style="background:#2a2940;color:#a7a9be;border-radius:8px;padding:6px 10px;font-size:14px">✏️</button>
+               <button class="btn" onclick="eliminarGasto('${g.id}')" style="background:#2a1928;color:#ff6b6b;border-radius:8px;padding:6px 10px;font-size:14px">🗑️</button>`
+          }
+        </div>
+      </div>`;
+    }).join("");
+  }
+}
+
+// ── FILTRO ────────────────────────────────────────────────
+function setFiltro(f) { state.filtro=f; render(); }
+
+// ── SUBMIT GASTO ──────────────────────────────────────────
+async function submitGasto() {
+  const desc = document.getElementById("f-desc").value.trim();
+  const monto = Number(document.getElementById("f-monto").value);
+  const cat = document.getElementById("f-cat").value;
+  const otrosTxt = document.getElementById("f-otros-txt").value.trim();
+  const fecha = document.getElementById("f-fecha").value;
+  if (!desc || !monto || monto<=0) { showToast("Completá todos los campos","err"); return; }
+  if (cat==="otros" && !otrosTxt) { showToast("Describí el gasto en 'Otros'","err"); return; }
+
+  if (state.editId!==null) {
+    state.gastos = state.gastos.map(g => g.id===state.editId ? {...g, descripcion:desc, monto, categoria:cat, categoriaOtrosTexto:otrosTxt, fecha, medio_pago:state.medioPagoGasto, pagarMesSiguiente:state.pagarMesSiguiente} : g);
+    state.editId=null; showToast("Gasto actualizado ✓");
+  } else {
+    const nuevo = { id: state.nextId++, descripcion:desc, monto, categoria:cat, categoriaOtrosTexto:otrosTxt, fecha, medio_pago:state.medioPagoGasto, pagarMesSiguiente:state.pagarMesSiguiente };
+    state.gastos.push(nuevo);
+    state.syncing=true; render();
+    const catObj = getCat(cat); const medioObj = getMedio(state.medioPagoGasto);
+    await syncSheet({ tipo:"gasto", fecha, descripcion:desc, monto, categoria:cat, categoriaLabel:catObj?.label||cat, categoriaOtrosTexto:otrosTxt, medio_pago:state.medioPagoGasto, medioLabel:medioObj?.label||state.medioPagoGasto, pagarMesSiguiente:state.pagarMesSiguiente });
+    state.syncing=false;
+    const msg = state.pagarMesSiguiente ? `Guardado · aparece en ${MESES[(new Date(fecha+"T12:00:00").getMonth()+1)%12]} ✓` : "Guardado en Sheets ✓";
+    showToast(msg);
+  }
+  document.getElementById("f-desc").value=""; document.getElementById("f-monto").value=""; document.getElementById("f-otros-txt").value="";
+  state.pagarMesSiguiente=false; render();
+}
+
+function editarGasto(id) {
+  const g = state.gastos.find(x=>x.id==id); if(!g) return;
+  document.getElementById("f-desc").value=g.descripcion;
+  document.getElementById("f-monto").value=g.monto;
+  document.getElementById("f-cat").value=g.categoria;
+  document.getElementById("f-otros-txt").value=g.categoriaOtrosTexto||"";
+  document.getElementById("f-fecha").value=g.fecha;
+  state.medioPagoGasto=g.medio_pago||"visa_nacion";
+  state.pagarMesSiguiente=g.pagarMesSiguiente||false;
+  state.editId=g.id; state.tab="gasto"; window.scrollTo({top:0,behavior:"smooth"}); render();
+}
+
+function eliminarGasto(id) { state.gastos=state.gastos.filter(g=>g.id!=id); showToast("Gasto eliminado","err"); render(); }
+
+function cancelarGasto() { state.editId=null; document.getElementById("f-desc").value=""; document.getElementById("f-monto").value=""; document.getElementById("f-otros-txt").value=""; state.pagarMesSiguiente=false; render(); }
+
+// ── SUBMIT CUOTA ──────────────────────────────────────────
+async function submitCuota() {
+  const desc = document.getElementById("c-desc").value.trim();
+  const montoCuota = Number(document.getElementById("c-monto").value);
+  const cuotasPagadas = Number(document.getElementById("c-pagadas").value)||0;
+  const cuotasTotal = Number(document.getElementById("c-total").value);
+  const mesInicio = Number(document.getElementById("c-mes-inicio").value);
+  const cat = document.getElementById("c-cat").value;
+  if (!desc||!montoCuota||!cuotasTotal) { showToast("Completá todos los campos","err"); return; }
+  const restantes = cuotasTotal - cuotasPagadas;
+  if (restantes<=0) { showToast("Ya están todas las cuotas pagadas","err"); return; }
+  const plan = { id: state.editCuotaId!==null?state.editCuotaId:state.nextCuotaId++, descripcion:desc, montoCuota, cuotasPagadas, cuotasTotal, cuotasRestantes:restantes, categoria:cat, medio_pago:state.medioPagoCuota, mesInicio };
+  if (state.editCuotaId!==null) {
+    state.cuotas=state.cuotas.map(c=>c.id===state.editCuotaId?plan:c);
+    state.editCuotaId=null; showToast("Cuota actualizada ✓");
+  } else {
+    state.cuotas.push(plan);
+    state.syncing=true; render();
+    const medioObj=getMedio(state.medioPagoCuota);
+    await syncSheet({ tipo:"cuota", descripcion:desc, montoCuota, cuotasPagadas, cuotasTotal, cuotasRestantes:restantes, mesInicio, mesInicioLabel:`${MESES[mesInicio%12]} ${2025+Math.floor(mesInicio/12)}`, medio_pago:state.medioPagoCuota, medioLabel:medioObj?.label||state.medioPagoCuota });
+    state.syncing=false;
+    showToast(`✓ ${restantes} cuotas guardadas desde ${MESES[mesInicio%12]}`);
+  }
+  document.getElementById("c-desc").value=""; document.getElementById("c-monto").value=""; document.getElementById("c-pagadas").value=""; document.getElementById("c-total").value="";
+  render();
+}
+
+function renderPreviewCuota() {
+  const m=Number(document.getElementById("c-monto").value), t=Number(document.getElementById("c-total").value), p=Number(document.getElementById("c-pagadas").value)||0, mi=Number(document.getElementById("c-mes-inicio").value);
+  const el=document.getElementById("preview-cuota"); const r=t-p;
+  if(m&&t&&r>0){el.style.display="block";el.innerHTML=`🔄 Se cargarán <strong>${r}</strong> cuotas de <strong>${fmt(m)}</strong> desde <strong>${MESES[mi%12]}</strong> · Total restante: <strong>${fmt(r*m)}</strong>`;}else el.style.display="none";
+}
+
+function editarCuota(id) {
+  const p=state.cuotas.find(x=>x.id==id); if(!p) return;
+  document.getElementById("c-desc").value=p.descripcion;
+  document.getElementById("c-monto").value=p.montoCuota;
+  document.getElementById("c-pagadas").value=p.cuotasPagadas;
+  document.getElementById("c-total").value=p.cuotasTotal;
+  document.getElementById("c-mes-inicio").value=p.mesInicio;
+  document.getElementById("c-cat").value=p.categoria;
+  state.medioPagoCuota=p.medio_pago; state.editCuotaId=p.id; state.tab="cuota"; window.scrollTo({top:0,behavior:"smooth"}); render();
+}
+
+function eliminarCuota(id) { state.cuotas=state.cuotas.filter(c=>c.id!=id); showToast("Plan eliminado","err"); render(); }
+
+function cancelarCuota() { state.editCuotaId=null; document.getElementById("c-desc").value=""; document.getElementById("c-monto").value=""; document.getElementById("c-pagadas").value=""; document.getElementById("c-total").value=""; render(); }
+
+// ── EVENTOS ADICIONALES ───────────────────────────────────
+
+</script>
+</div><!-- /app -->
+
+<script>
+function login() {
+  const u = document.getElementById("login-user").value.trim();
+  const p = document.getElementById("login-pass").value;
+  if (u === "audaysebastian" && p === "Azara5050") {
+    document.getElementById("login-screen").style.display = "none";
+    document.getElementById("app").style.display = "block";
+    init();
+  } else {
+    document.getElementById("login-error").style.display = "block";
+    document.getElementById("login-pass").value = "";
+  }
+}
+</script>
+</body>
+</html>
